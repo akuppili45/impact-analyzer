@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Impact Analyzer</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace;
+      background: #0d1117;
+      color: #c9d1d9;
+      min-height: 100vh;
+      padding: 2rem 1rem;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 2rem;
+    }
+    header h1 {
+      font-size: 1.75rem;
+      font-weight: 700;
+      color: #f0f6fc;
+      letter-spacing: -0.5px;
+    }
+    header p {
+      color: #8b949e;
+      margin-top: 0.35rem;
+      font-size: 0.875rem;
+    }
+
+    .container { max-width: 860px; margin: 0 auto; }
+
+    /* Upload zone */
+    #drop-zone {
+      border: 2px dashed #30363d;
+      border-radius: 10px;
+      padding: 2.5rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      margin-bottom: 1.25rem;
+    }
+    #drop-zone:hover, #drop-zone.drag-over {
+      border-color: #58a6ff;
+      background: #161b22;
+    }
+    #drop-zone .icon { font-size: 2rem; margin-bottom: 0.5rem; }
+    #drop-zone p { color: #8b949e; font-size: 0.875rem; }
+    #drop-zone span { color: #58a6ff; }
+    #file-input { display: none; }
+
+    /* PR summary card */
+    #pr-card {
+      display: none;
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 8px;
+      padding: 1.25rem;
+      margin-bottom: 1.25rem;
+    }
+    #pr-card h2 { font-size: 1rem; color: #f0f6fc; margin-bottom: 0.75rem; }
+    .meta-row { display: flex; gap: 1.5rem; margin-bottom: 0.75rem; flex-wrap: wrap; }
+    .meta-item { font-size: 0.8rem; }
+    .meta-item .label { color: #8b949e; margin-right: 0.35rem; }
+    .meta-item .value { color: #c9d1d9; }
+    .badge {
+      display: inline-block;
+      padding: 0.15rem 0.55rem;
+      border-radius: 20px;
+      font-size: 0.7rem;
+      font-weight: 600;
+      background: #1f6feb33;
+      color: #58a6ff;
+      border: 1px solid #1f6feb66;
+    }
+    .diff-table { width: 100%; border-collapse: collapse; margin-top: 0.75rem; font-size: 0.78rem; }
+    .diff-table th { text-align: left; color: #8b949e; padding: 0.3rem 0.5rem; font-weight: 500; border-bottom: 1px solid #21262d; }
+    .diff-table td { padding: 0.4rem 0.5rem; font-family: monospace; border-bottom: 1px solid #21262d; }
+    .diff-table .before { color: #f85149; background: #ff000011; }
+    .diff-table .after  { color: #56d364; background: #00ff0011; }
+
+    /* Analyze button */
+    #analyze-btn {
+      display: block;
+      width: 100%;
+      padding: 0.75rem;
+      background: #238636;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      margin-bottom: 1.5rem;
+      transition: background 0.2s;
+    }
+    #analyze-btn:hover:not(:disabled) { background: #2ea043; }
+    #analyze-btn:disabled { background: #21262d; color: #484f58; cursor: not-allowed; }
+
+    /* Steps */
+    .step {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 8px;
+      margin-bottom: 1rem;
+      overflow: hidden;
+    }
+    .step-header {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.9rem 1.1rem;
+    }
+    .step-icon { font-size: 1.1rem; min-width: 1.4rem; text-align: center; }
+    .step-label { font-size: 0.9rem; font-weight: 600; color: #f0f6fc; }
+    .step-status { margin-left: auto; font-size: 0.78rem; color: #8b949e; }
+
+    /* Spinner */
+    .spinner {
+      display: inline-block;
+      width: 14px; height: 14px;
+      border: 2px solid #30363d;
+      border-top-color: #58a6ff;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      vertical-align: middle;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Step body */
+    .step-body {
+      padding: 0 1.1rem 1rem;
+      display: none;
+    }
+    .step-body.visible { display: block; }
+
+    /* Dependent list */
+    .dependent-item {
+      display: flex;
+      align-items: baseline;
+      gap: 0.6rem;
+      padding: 0.35rem 0;
+      border-bottom: 1px solid #21262d;
+      font-size: 0.83rem;
+    }
+    .dependent-item:last-child { border-bottom: none; }
+    .dep-fn { font-family: monospace; color: #79c0ff; }
+    .dep-repo { color: #8b949e; font-size: 0.75rem; }
+    .dep-depth { color: #6e7681; font-size: 0.73rem; }
+    .risk-breaking { color: #f85149; font-size: 0.72rem; font-weight: 700; }
+    .risk-low { color: #56d364; font-size: 0.72rem; font-weight: 700; }
+
+    /* RAG results */
+    .rag-item {
+      padding: 0.5rem 0;
+      border-bottom: 1px solid #21262d;
+      font-size: 0.8rem;
+    }
+    .rag-item:last-child { border-bottom: none; }
+    .rag-meta { color: #8b949e; font-size: 0.73rem; margin-bottom: 0.2rem; }
+    .rag-text { color: #c9d1d9; line-height: 1.5; }
+
+    /* Report */
+    #report-text {
+      font-family: monospace;
+      font-size: 0.8rem;
+      line-height: 1.7;
+      white-space: pre-wrap;
+      color: #c9d1d9;
+    }
+    #report-text strong { color: #f0f6fc; }
+
+    /* Error banner */
+    #error-banner {
+      display: none;
+      background: #ff000022;
+      border: 1px solid #f85149;
+      color: #f85149;
+      border-radius: 8px;
+      padding: 0.85rem 1.1rem;
+      margin-bottom: 1rem;
+      font-size: 0.875rem;
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>Impact Analyzer</h1>
+    <p>Upload a pr.json to trace downstream impact across your payment services</p>
+  </header>
+
+  <!-- Upload zone -->
+  <div id="drop-zone">
+    <div class="icon">📂</div>
+    <p>Drag & drop <span>pr.json</span> here, or <span id="browse-link">click to browse</span></p>
+    <input type="file" id="file-input" accept=".json" />
+  </div>
+
+  <!-- PR summary card -->
+  <div id="pr-card">
+    <h2 id="pr-title-display"></h2>
+    <div class="meta-row">
+      <div class="meta-item"><span class="label">Repo:</span><span class="value" id="pr-repo"></span></div>
+      <div class="meta-item"><span class="label">ID:</span><span class="value" id="pr-id"></span></div>
+    </div>
+    <div id="pr-functions" style="margin-bottom:0.75rem; display:flex; gap:0.4rem; flex-wrap:wrap;"></div>
+    <table class="diff-table" id="diff-table">
+      <thead><tr><th>File</th><th>Before</th><th>After</th></tr></thead>
+      <tbody id="diff-body"></tbody>
+    </table>
+  </div>
+
+  <!-- Error banner -->
+  <div id="error-banner"></div>
+
+  <!-- Analyze button -->
+  <button id="analyze-btn" disabled>Analyze Impact</button>
+
+  <!-- Step 1 -->
+  <div class="step" id="step1">
+    <div class="step-header">
+      <span class="step-icon">🔍</span>
+      <span class="step-label">Step 1 — Traversing dependency graph</span>
+      <span class="step-status" id="step1-status">Waiting</span>
+    </div>
+    <div class="step-body" id="step1-body"></div>
+  </div>
+
+  <!-- Step 2 -->
+  <div class="step" id="step2">
+    <div class="step-header">
+      <span class="step-icon">📚</span>
+      <span class="step-label">Step 2 — Searching knowledge base (RAG)</span>
+      <span class="step-status" id="step2-status">Waiting</span>
+    </div>
+    <div class="step-body" id="step2-body"></div>
+  </div>
+
+  <!-- Step 3 -->
+  <div class="step" id="step3">
+    <div class="step-header">
+      <span class="step-icon">🤖</span>
+      <span class="step-label">Step 3 — Synthesizing report</span>
+      <span class="step-status" id="step3-status">Waiting</span>
+    </div>
+    <div class="step-body" id="step3-body"></div>
+  </div>
+</div>
+
+<script>
+const API = "http://localhost:8081";
+let uploadedPR = null;
+
+// ---------- Upload handling ----------
+
+const dropZone = document.getElementById("drop-zone");
+const fileInput = document.getElementById("file-input");
+
+document.getElementById("browse-link").addEventListener("click", () => fileInput.click());
+dropZone.addEventListener("click", () => fileInput.click());
+
+dropZone.addEventListener("dragover", e => { e.preventDefault(); dropZone.classList.add("drag-over"); });
+dropZone.addEventListener("dragleave", () => dropZone.classList.remove("drag-over"));
+dropZone.addEventListener("drop", e => {
+  e.preventDefault();
+  dropZone.classList.remove("drag-over");
+  const file = e.dataTransfer.files[0];
+  if (file) readFile(file);
+});
+
+fileInput.addEventListener("change", () => {
+  if (fileInput.files[0]) readFile(fileInput.files[0]);
+});
+
+function readFile(file) {
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const data = JSON.parse(e.target.result);
+      uploadedPR = data;
+      showPRCard(data);
+      document.getElementById("analyze-btn").disabled = false;
+      clearResults();
+    } catch {
+      showError("Invalid JSON file. Please upload a valid pr.json.");
+    }
+  };
+  reader.readAsText(file);
+}
+
+function showPRCard(pr) {
+  document.getElementById("pr-title-display").textContent = pr.title || "Untitled PR";
+  document.getElementById("pr-repo").textContent = pr.repo || "—";
+  document.getElementById("pr-id").textContent = pr.id || "—";
+
+  const fnContainer = document.getElementById("pr-functions");
+  fnContainer.innerHTML = "";
+  (pr.changed_functions || []).forEach(fn => {
+    const badge = document.createElement("span");
+    badge.className = "badge";
+    badge.textContent = fn;
+    fnContainer.appendChild(badge);
+  });
+
+  const tbody = document.getElementById("diff-body");
+  tbody.innerHTML = "";
+  (pr.diff || []).forEach(d => {
+    const row = document.createElement("tr");
+    row.innerHTML = `
+      <td>${d.file || ""}</td>
+      <td class="before">${escHtml(d.before || "")}</td>
+      <td class="after">${escHtml(d.after || "")}</td>`;
+    tbody.appendChild(row);
+  });
+
+  document.getElementById("pr-card").style.display = "block";
+}
+
+// ---------- Analysis ----------
+
+document.getElementById("analyze-btn").addEventListener("click", runAnalysis);
+
+async function runAnalysis() {
+  document.getElementById("analyze-btn").disabled = true;
+  clearResults();
+  hideError();
+
+  try {
+    // Step 1
+    setStepStatus(1, "running");
+    const graphRes = await post("/analyze_impact", {
+      changed_functions: uploadedPR.changed_functions || [],
+      diff: uploadedPR.diff || [],
+    });
+    renderGraphResults(graphRes.dependents || []);
+    setStepStatus(1, "done");
+
+    // Step 2
+    setStepStatus(2, "running");
+    const ragRes = await post("/search_history", {
+      changed_functions: uploadedPR.changed_functions || [],
+      description: uploadedPR.description || "",
+    });
+    renderRAGResults(ragRes.results || []);
+    setStepStatus(2, "done");
+
+    // Step 3
+    setStepStatus(3, "running");
+    const reportRes = await post("/synthesize_report", {
+      graph_results: graphRes.dependents || [],
+      history_results: ragRes.results || [],
+      diff: uploadedPR.diff || [],
+      pr_title: uploadedPR.title || "",
+    });
+    renderReport(reportRes.report || "");
+    setStepStatus(3, "done");
+
+  } catch (err) {
+    showError(err.message || "Unexpected error");
+  } finally {
+    document.getElementById("analyze-btn").disabled = false;
+  }
+}
+
+async function post(path, body) {
+  const res = await fetch(API + path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`${path} failed (${res.status}): ${text}`);
+  }
+  return res.json();
+}
+
+// ---------- Rendering ----------
+
+function renderGraphResults(dependents) {
+  const body = document.getElementById("step1-body");
+  if (dependents.length === 0) {
+    body.innerHTML = "<p style='color:#8b949e;font-size:0.85rem;'>No downstream dependents found.</p>";
+  } else {
+    body.innerHTML = dependents.map(d => `
+      <div class="dependent-item">
+        <span class="dep-fn">${escHtml(d.function)}</span>
+        <span class="dep-repo">${escHtml(d.repo)}</span>
+        <span class="dep-depth">depth ${d.depth}</span>
+        <span class="${d.break_risk === 'BREAKING' ? 'risk-breaking' : 'risk-low'}">${d.break_risk}</span>
+      </div>`).join("");
+  }
+  body.classList.add("visible");
+}
+
+function renderRAGResults(results) {
+  const body = document.getElementById("step2-body");
+  if (results.length === 0) {
+    body.innerHTML = "<p style='color:#8b949e;font-size:0.85rem;'>No historical matches found.</p>";
+  } else {
+    body.innerHTML = results.map(r => `
+      <div class="rag-item">
+        <div class="rag-meta">${escHtml(r.source)} · <em>${r.type}</em> · score ${r.score}</div>
+        <div class="rag-text">${escHtml(truncate(r.text, 220))}</div>
+      </div>`).join("");
+  }
+  body.classList.add("visible");
+}
+
+function renderReport(text) {
+  const body = document.getElementById("step3-body");
+  // Bold section headers
+  const formatted = escHtml(text).replace(
+    /^(SUMMARY|DIRECT IMPACT.*|TRANSITIVE IMPACT.*|HISTORICAL CONTEXT|RECOMMENDED FIX ORDER)$/gm,
+    "<strong>$1</strong>"
+  );
+  body.innerHTML = `<pre id="report-text">${formatted}</pre>`;
+  body.classList.add("visible");
+}
+
+// ---------- UI helpers ----------
+
+function setStepStatus(n, state) {
+  const el = document.getElementById(`step${n}-status`);
+  if (state === "running") el.innerHTML = '<span class="spinner"></span> Running...';
+  else if (state === "done") el.innerHTML = "✅ Done";
+  else el.textContent = "Waiting";
+}
+
+function clearResults() {
+  [1, 2, 3].forEach(n => {
+    const body = document.getElementById(`step${n}-body`);
+    body.innerHTML = "";
+    body.classList.remove("visible");
+    setStepStatus(n, "waiting");
+  });
+}
+
+function showError(msg) {
+  const el = document.getElementById("error-banner");
+  el.textContent = "⚠ " + msg;
+  el.style.display = "block";
+}
+
+function hideError() {
+  document.getElementById("error-banner").style.display = "none";
+}
+
+function escHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function truncate(str, maxLen) {
+  return str.length > maxLen ? str.slice(0, maxLen) + "…" : str;
+}
+</script>
+</body>
+</html>

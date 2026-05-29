@@ -1,0 +1,49 @@
+[
+  {
+    "id": "PR-17",
+    "repo": "payments-core",
+    "title": "Add idempotency key to charge() to prevent duplicate billing",
+    "changed_functions": ["PaymentService.charge"],
+    "diff": [
+      {
+        "file": "PaymentService.java",
+        "before": "charge(String userId, double amount)",
+        "after": "charge(String userId, double amount, String idempotencyKey)"
+      }
+    ],
+    "description": "Breaking change — adds a required idempotency key parameter to charge(). All callers must pass a unique key (e.g. orderId or subscriptionRunId) to prevent duplicate charges on retry. Coordinated deploy required: update checkout-service and subscription-service before releasing this version.",
+    "status": "merged",
+    "merged_at": "2025-11-03"
+  },
+  {
+    "id": "PR-31",
+    "repo": "payments-core",
+    "title": "Add currency parameter to charge() for multi-currency support",
+    "changed_functions": ["PaymentService.charge"],
+    "diff": [
+      {
+        "file": "PaymentService.java",
+        "before": "charge(String userId, double amount, String idempotencyKey)",
+        "after": "charge(String userId, double amount, String currency, String idempotencyKey)"
+      }
+    ],
+    "description": "Breaking change — adds required currency parameter to charge(). Previously hardcoded to USD. All callers must pass an ISO 4217 currency code (e.g. 'USD', 'EUR', 'GBP'). Callers that do not update will fail to compile against the new version.",
+    "status": "open"
+  },
+  {
+    "id": "PR-28",
+    "repo": "payments-core",
+    "title": "Fix race condition in refund() when concurrent requests share a transactionId",
+    "changed_functions": ["PaymentService.refund"],
+    "diff": [
+      {
+        "file": "PaymentService.java",
+        "before": "if (transaction.status == COMPLETED) { processor.refund(transactionId); }",
+        "after": "synchronized(transactionId.intern()) { if (transaction.status == COMPLETED) { processor.refund(transactionId); transaction.status = REFUNDED; } }"
+      }
+    ],
+    "description": "Internal fix — adds a per-transaction lock to prevent double-refund when two threads race on the same transactionId. No signature change. Safe to deploy independently.",
+    "status": "merged",
+    "merged_at": "2025-12-01"
+  }
+]

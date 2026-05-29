@@ -1,0 +1,34 @@
+[
+  {
+    "id": "PR-44",
+    "repo": "checkout-service",
+    "title": "Add exponential backoff retry to OrderProcessor.submit()",
+    "changed_functions": ["OrderProcessor.submit"],
+    "diff": [
+      {
+        "file": "OrderProcessor.java",
+        "before": "PaymentService.charge(userId, amount, idempotencyKey);",
+        "after": "retryWithBackoff(() -> PaymentService.charge(userId, amount, idempotencyKey), maxAttempts=3, baseDelayMs=200);"
+      }
+    ],
+    "description": "Internal improvement — wraps the charge() call in an exponential backoff retry loop to handle transient network failures. No signature change to OrderProcessor.submit(). Safe to deploy independently of payments-core.",
+    "status": "merged",
+    "merged_at": "2025-11-20"
+  },
+  {
+    "id": "PR-51",
+    "repo": "checkout-service",
+    "title": "Migrate charge() call to new payments-core signature with idempotency key",
+    "changed_functions": ["OrderProcessor.submit"],
+    "diff": [
+      {
+        "file": "OrderProcessor.java",
+        "before": "PaymentService.charge(userId, amount)",
+        "after": "PaymentService.charge(userId, amount, cart.orderId)"
+      }
+    ],
+    "description": "Compatibility update for payments-core PR-17. Passes cart.orderId as the idempotency key to prevent duplicate charges on retry. Must be deployed before or alongside payments-core PR-17. No external API change.",
+    "status": "merged",
+    "merged_at": "2025-11-03"
+  }
+]

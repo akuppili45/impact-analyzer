@@ -1,0 +1,14 @@
+{
+  "id": "PR-31",
+  "repo": "payments-core",
+  "title": "Add currency parameter to charge() for multi-currency support",
+  "changed_functions": ["PaymentService.charge"],
+  "diff": [
+    {
+      "file": "PaymentService.java",
+      "before": "charge(String userId, double amount, String idempotencyKey)",
+      "after": "charge(String userId, double amount, String currency, String idempotencyKey)"
+    }
+  ],
+  "description": "Breaking change — adds required currency parameter to charge(). Previously hardcoded to USD. All callers must pass an ISO 4217 currency code (e.g. 'USD', 'EUR', 'GBP'). Callers that do not update will fail to compile against the new version."
+}

@@ -1,0 +1,34 @@
+[
+  {
+    "id": "PR-62",
+    "repo": "subscription-service",
+    "title": "Add billing retry job (BillingCron.retry) for failed renewals",
+    "changed_functions": ["BillingCron.retry"],
+    "diff": [
+      {
+        "file": "BillingCron.java",
+        "before": "// retry() did not exist",
+        "after": "void retry() { List<FailedCharge> failed = billingDb.getFailedSince(hoursAgo(6)); for (FailedCharge fc : failed) { orderProcessor.submit(fc.toCart(), fc.userId); } }"
+      }
+    ],
+    "description": "New feature — adds a retry job that resubmits failed charges through checkout-service. Using checkout-service's OrderProcessor.submit() rather than calling payments-core directly gives us the same idempotency and backoff behavior. Scheduled to run every 6 hours.",
+    "status": "merged",
+    "merged_at": "2025-11-25"
+  },
+  {
+    "id": "PR-58",
+    "repo": "subscription-service",
+    "title": "Fix BillingCron timezone bug causing double-billing at DST boundary",
+    "changed_functions": ["BillingCron.run"],
+    "diff": [
+      {
+        "file": "BillingCron.java",
+        "before": "LocalDateTime.now()",
+        "after": "ZonedDateTime.now(ZoneId.of(\"UTC\"))"
+      }
+    ],
+    "description": "Bug fix — billing was using server local time instead of UTC, causing some subscribers to be billed twice during daylight saving time transitions. No API change. Safe to deploy independently.",
+    "status": "merged",
+    "merged_at": "2025-11-10"
+  }
+]
