@@ -171,8 +171,10 @@ if __name__ == "__main__":
     print("Initializing RAG store...")
     rag.init()
 
+    print("Initializing dependency graph...")
+    graph.init()
     nodes, edges = graph.graph_stats()
-    print(f"Graph built: {nodes} nodes, {edges} edges")
+    print(f"Graph ready: {nodes} nodes, {edges} edges")
 
     print("Server ready. Open index.html in browser.")
     print("Listening on http://localhost:8081\n")

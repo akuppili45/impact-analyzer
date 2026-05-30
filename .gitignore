@@ -1,4 +1,5 @@
 chroma_store/
+graph_cache.json
 __pycache__/
 *.pyc
 .env
